@@ -1,12 +1,12 @@
 # Propzen: Architecture Documentation
 
-Last updated: Oct 11, 2026
+Last updated: Oct 28, 2026
 
 Propzen is a web property marketplace: customers search for property to buy or rent, dealers list properties and receive enquiries, and admins keep listings clean. This document starts with the database, walks through each user workflow, and then covers the launch architecture, how it handles 500+ concurrent users, and what can wait until later.
 
 ## 1. Database schema at a glance
 
-Propzen stores everything in 14 tables, grouped into six areas. The `accounts` table sits in the middle: almost every other table points back to it. Each arrow below means "this table points to that one": the table at the start of the arrow stores the other table's `id` in one of its columns.
+Propzen stores everything in 15 tables, grouped into six areas. The `accounts` table sits in the middle: almost every other table points back to it. Each arrow below means "this table points to that one": the table at the start of the arrow stores the other table's `id` in one of its columns.
 
 ```mermaid
 flowchart LR
@@ -14,6 +14,7 @@ flowchart LR
         direction TB
         LO[localities] --> CI[cities]
         CI --> ST[states]
+        CO[countries]
     end
     subgraph PPL[People and login]
         direction TB
@@ -43,12 +44,13 @@ flowchart LR
     LE -->|from customer, to dealer| AC
     DS -->|belongs to dealer| AC
     CP -->|preferred city| CI
+    CP -->|lives in| CO
 ```
 
 ### How the tables connect
 
-- **Location:** each locality belongs to a city, and each city to a state. Every property points to one locality, so search by place never relies on free-typed addresses.
-- **People and login:** `accounts` holds one row per person who logs in, customers and dealers alike. `account_roles` says what each person may do, and one person can be both a customer and a dealer. `customer_profiles` and `dealer_profiles` hold details that only one kind of user needs. `sessions` holds one row per logged-in browser.
+- **Location:** each locality belongs to a city, and each city to a state. Every property points to one locality, so search by place never relies on free-typed addresses. `countries` is a separate reference list used only for where a customer lives; properties are always in India, so states and cities do not point to it.
+- **People and login:** `accounts` holds one row per person who logs in, customers and dealers alike. `account_roles` says what each person may do, and one person can be both a customer and a dealer. `customer_profiles` and `dealer_profiles` hold details that only one kind of user needs; a customer profile records the country the customer lives in, which is how NRIs are identified. `sessions` holds one row per logged-in browser.
 - **Staff:** `admins` is a separate table with its own login, so a customer account can never become an admin. Admins connect to the rest only by reviewing properties.
 - **Listings:** each property is posted by one dealer account and sits in one locality. It has many photos, and each photo row points back to its property. The photo files themselves live in S3.
 - **Enquiries:** a lead links three things: the customer who asked, the property they asked about, and the dealer who receives it.
@@ -68,10 +70,11 @@ flowchart LR
 
 ## 2. Database foundation: tables and columns
 
-This diagram shows the same 14 tables with their columns. Column names are what the code reads and writes, and the table after the diagram points out the few columns that need special care.
+This diagram shows the same 15 tables with their columns. Column names are what the code reads and writes, and the table after the diagram points out the few columns that need special care.
 
 ```mermaid
 erDiagram
+    COUNTRIES ||--o{ CUSTOMER_PROFILES : "home of"
     STATES ||--|{ CITIES : contains
     CITIES ||--|{ LOCALITIES : contains
     LOCALITIES ||--o{ PROPERTIES : "located in"
@@ -88,6 +91,11 @@ erDiagram
     PLANS ||--o{ DEALER_SUBSCRIPTIONS : "chosen in"
     ACCOUNTS ||--o{ DEALER_SUBSCRIPTIONS : "subscribes via"
 
+    COUNTRIES {
+        bigint id PK
+        text iso_code UK
+        text name
+    }
     STATES {
         bigint id PK
         text name
@@ -108,9 +116,13 @@ erDiagram
     ACCOUNTS {
         bigint id PK
         text phone UK
-        text name
-        text email
+        text full_name
+        text email UK
+        text password_hash
         text status
+        timestamp phone_verified_at
+        timestamp email_verified_at
+        timestamp password_changed_at
         timestamp created_at
         timestamp updated_at
         timestamp last_login_at
@@ -123,6 +135,7 @@ erDiagram
     CUSTOMER_PROFILES {
         bigint account_id PK, FK
         bigint preferred_city_id FK
+        bigint residence_country_id FK
         bigint budget_min
         bigint budget_max
     }
@@ -136,6 +149,7 @@ erDiagram
         bigint id PK
         bigint account_id FK
         text token_hash UK
+        text login_method
         text device_name
         text platform
         text ip_address
@@ -221,14 +235,15 @@ PK is the primary key, FK links to another table, and UK must be unique. The lab
 
 | Area | Table | Holds | Key notes |
 | --- | --- | --- | --- |
+| Location | countries | Every country, loaded once from the ISO standard list | `iso_code` such as "IN" or "AE"; used only for where a customer lives |
 | Location | states | Indian states | `code` such as "KA" |
 | Location | cities | Cities within a state | `code` such as "BLR" |
 | Location | localities | Neighbourhoods within a city | `other_spellings` catches "White Field" for "Whitefield" |
-| People | accounts | One row per person who logs in (customers and dealers) | Phone is unique but never the primary key; `status` is `active`, `suspended` or `deleted` |
+| People | accounts | One row per person who logs in (customers and dealers) | Full name, email, mobile and password are all required at sign-up. Phone is stored in international format with its country code (`+919876543210`) and is unique but never the primary key. Email is unique, ignoring upper/lower case. Only a password hash is stored. `status` is `active`, `suspended` or `deleted` |
 | People | account_roles | Each role a person holds | `customer` or `dealer`; one person can have both |
-| People | customer_profiles | Customer-only details | Preferred city and budget, in whole rupees |
+| People | customer_profiles | Customer-only details | Preferred city, budget in whole rupees, and `residence_country_id`: India means Indian resident, any other country means NRI. Empty until the customer tells us; never defaulted to India |
 | People | dealer_profiles | Dealer-only details | Company, RERA number, verified by an admin |
-| People | sessions | One row per logged-in browser | Powers the "active sessions" screen; stores a hash of the token, never the token |
+| People | sessions | One row per logged-in browser | Powers the "active sessions" screen; stores a hash of the token, never the token; `login_method` is `password`, `sms_otp` or `email_otp` |
 | Staff | admins | Internal staff | Email + strongly hashed password + two-factor; separate from accounts |
 | Listings | properties | Every listing | `details` holds type-specific fields; `location` powers map search; `status` follows the lifecycle in section 8 |
 | Listings | property_photos | One row per photo | Stores the S3 key and upload status, never the image itself; only `ready` photos are shown |
@@ -264,7 +279,7 @@ Six rules apply to every table, and twelve indexes keep the busiest queries fast
 | leads | (customer_id, property_id, created_at) | Repeat-enquiry check |
 | leads | Unique on `idempotency_key` | Double-tap protection |
 | sessions | Unique on `token_hash`; (account_id) | Token refresh; active-sessions screen |
-| accounts | Unique on `phone` | Login |
+| accounts | Unique on `phone`; unique on lower-cased `email` | Login by phone or email; one account per phone and per email |
 | localities | Trigram index on `name` and `other_spellings` | Locality suggestions that tolerate typos |
 | dealer_subscriptions | (dealer_id, status, ends_at) | Current-plan lookup |
 
@@ -272,7 +287,20 @@ With one server, the app's own database connection pool is enough. A separate co
 
 ## 4. Workflow: sign-up, login and sessions
 
-Customers and dealers log in with their phone number and an OTP. Each login creates one `sessions` row for that browser. The browser gets a short-lived access token (about 15 minutes) and a refresh token, so a session the user removes stops working within minutes.
+Customers and dealers sign up with full name, email, mobile number and password, and prove they own the phone (or, for a foreign number, the email) with a one-time code before the account exists. After that they can log in with a password or with a one-time code. Every login, whichever method, creates one `sessions` row for that browser. The browser gets a short-lived access token (about 15 minutes) and a refresh token, so a session the user removes stops working within minutes.
+
+### Where one-time codes are sent
+
+The phone number's country code decides, not whether the person is an NRI. At login we don't know someone's residence yet, but we always know the number they typed.
+
+| Phone number | Code sent by |
+| --- | --- |
+| Starts with `+91` | SMS |
+| Any other country code | Email, to the account's verified address |
+
+An NRI who kept an Indian number gets SMS; anyone who switches to a `+91` number moves to SMS automatically.
+
+### Sign-up
 
 ```mermaid
 sequenceDiagram
@@ -282,30 +310,46 @@ sequenceDiagram
     participant Q as Queue
     participant W as Worker
     participant DB as PostgreSQL
-    B->>App: phone number
-    App->>R: OTP rate limit ok for phone and IP?
-    App->>R: store OTP for 5 minutes
-    App->>Q: job: send OTP
-    Q->>W: send OTP
-    W-->>B: SMS with OTP
-    B->>App: enters OTP
-    App->>R: OTP matches?
-    App->>DB: find or create account + role
-    App->>DB: insert sessions row (browser, city, token hash)
+    B->>App: full name, email, mobile, password
+    App->>App: normalise phone, check email and password rules
+    App->>DB: phone or email already registered?
+    App->>R: sign-up rate limit ok for phone, email and IP?
+    App->>R: keep pending sign-up + code for 10 minutes
+    App->>Q: job: send code (SMS if +91, else email)
+    Q->>W: send code
+    W-->>B: code by SMS or email
+    B->>App: enters code
+    App->>R: code matches?
+    App->>DB: create account (+ verified phone or email), customer role, profile
+    App->>DB: insert sessions row (login_method, browser, city, token hash)
     App-->>B: access token (15 min) + refresh token
-    B->>App: later requests
-    App->>R: session still active? (cached)
 ```
 
-OTPs, rate limits and session checks are answered from Redis, so a rush of logins barely touches the database.
+The account row is created only after the code is correct. Until then the pending sign-up waits in Redis, so nobody can claim someone else's phone number or leave half-made accounts behind.
+
+### Login
+
+| Method | User enters | Checked against |
+| --- | --- | --- |
+| Password | Phone or email, plus password | `accounts.password_hash` |
+| One-time code | Phone number, then the code | The code stored in Redis (5 minutes) |
+
+Both methods end the same way: one `sessions` row with its `login_method`, the same access and refresh tokens, and the same session checks on later requests. OTPs, rate limits, failed-password counters and session checks are answered from Redis, so a rush of logins barely touches the database.
 
 ### Rules
 
-- **OTP limits**, for example at most 3 OTPs per phone per 10 minutes, a 30-second wait before resending, and limits per IP address.
-- **New users** get an `accounts` row and a `customer` role. Signing up as a dealer adds a `dealer` role, a `dealer_profiles` row and a Free `dealer_subscriptions` row.
+- **Phone numbers** are cleaned up and stored in international format with the country code (`+919876543210`, `+971501234567`), using Google's libphonenumber. The database rejects any other format.
+- **Passwords:** at least 8 characters and up to 64, spaces allowed, no forced symbol or digit rules, and the most commonly leaked passwords are rejected. Only an Argon2id hash is stored, never the password.
+- **One vague error for password login:** "Phone/email or password is incorrect", so the login page never reveals which emails or numbers are registered. Sign-up does say "already registered"; rate limits keep that from being used to scan for accounts.
+- **Failed-password limits:** a few wrong passwords for an account add a growing wait before the next attempt, with a separate limit per IP address.
+- **OTP limits**, for example at most 3 codes per phone or email per 10 minutes, a 30-second wait before resending, a cap on wrong guesses per code, and limits per IP address.
+- **Verification:** sign-up proves the phone (`+91`) or the email (other countries) and records `phone_verified_at` or `email_verified_at`. Indian users then get a "verify your email" link; an email must be verified before login codes or anything important are sent to it. Foreign phone numbers are never verified, since we can't SMS them; this is accepted.
+- **Email codes** may be slower than SMS or land in spam, so the screen says where the code went (for example "y\*\*\*@gmail.com") and to check spam.
+- **Forgot password:** a one-time code (SMS or email, same rule) lets the user set a new password. That sets `password_changed_at` and revokes every session.
+- **New users** get an `accounts` row, a `customer` role and a `customer_profiles` row. Signing up as a dealer adds a `dealer` role, a `dealer_profiles` row and a Free `dealer_subscriptions` row.
 - **Refreshing:** an expired access token is swapped for a new pair using the refresh token, and the old refresh token stops working.
-- **Active sessions screen:** lists the user's sessions with browser, city and last active time. Removing one sets `revoked_at` and clears its Redis entry.
-- **"Log out all other sessions"** revokes everything except the current one. Suspending an account or changing its phone revokes all of them.
+- **Active sessions screen:** lists the user's sessions with browser, city, login method and last active time. Removing one sets `revoked_at` and clears its Redis entry.
+- **"Log out all other sessions"** revokes everything except the current one. Suspending an account, changing its phone or email, or changing or resetting its password revokes all of them.
 - **Admins** log in on a separate admin page with email, password and two-factor, never with OTP.
 
 ## 5. Workflow: a dealer posts a property
@@ -420,7 +464,7 @@ The lead is saved with status `new` before any message is sent. A small sweeper 
 
 ### Rules
 
-1. **Logged-in customers only.** Logging in proves the phone number through OTP.
+1. **Logged-in customers only.** Sign-up proves the phone number (or, for a foreign number, the email) with a one-time code.
 2. **Same tap, same lead.** A repeated `idempotency_key` returns the earlier result instead of creating a second lead.
 3. **Repeat enquiries.** If the same customer contacted the same property in the last 7 days, the existing lead is shown again.
 4. **Rate limits.** For example, at most 20 leads per customer per hour, to stop spam and scraping of dealer contacts.
@@ -517,11 +561,11 @@ flowchart TD
         NG[Nginx<br/>HTTPS, compression]
         APP[Propzen web app<br/>all modules]
         WK[Background workers]
-        RD[(Redis<br/>cache, OTPs, limits, sessions)]
+        RD[(Redis<br/>cache, OTPs, limits, sessions,<br/>pending sign-ups)]
         NG --> APP
         APP --> RD
     end
-    APP --> DB[(Managed PostgreSQL<br/>14 tables, daily backups)]
+    APP --> DB[(Managed PostgreSQL<br/>15 tables, daily backups)]
     APP --> Q[Queue<br/>SQS or Kafka]
     Q --> WK
     WK --> DB
@@ -540,11 +584,11 @@ The browser talks to one server for pages and data, and talks directly to S3 for
 | Nginx | App server | Accepts HTTPS, compresses responses, passes requests to the app |
 | Propzen web app | App server | Runs all modules: login, listings, photos, search, leads, plans, admin |
 | Background workers | App server, as separate processes | Photo resizing, SMS and email, lead delivery, expiry jobs |
-| Redis | App server | Caches searches and listings, stores OTPs, rate-limit counters and active-session checks |
-| PostgreSQL | Managed service (Amazon RDS) | All 14 tables; automatic backups and point-in-time restore |
+| Redis | App server | Caches searches and listings, stores OTPs, pending sign-ups, rate-limit and failed-password counters, and active-session checks |
+| PostgreSQL | Managed service (Amazon RDS) | All 15 tables; automatic backups and point-in-time restore |
 | Queue | SQS (managed) or Kafka | Holds jobs until a worker picks them up |
 | S3 | AWS | Original and resized property photos |
-| SMS + email providers | External | OTPs and lead alerts (SMS needs DLT registration) |
+| SMS + email providers | External | SMS: OTPs for `+91` numbers and lead alerts (needs DLT registration). Email: OTPs for foreign numbers, email verification, password resets, lead copies |
 | Maps API | External | Map pin when posting a property |
 | Log storage | AWS | Keeps application logs for 180 days in India |
 
@@ -580,9 +624,9 @@ A verified account (Identity) creates a listing in a locality (Location), with p
 
 | Module | Owns these tables | Main jobs |
 | --- | --- | --- |
-| Identity | accounts, account_roles, customer_profiles, dealer_profiles, sessions | OTP login, roles, profiles, active sessions |
+| Identity | accounts, account_roles, customer_profiles, dealer_profiles, sessions | Sign-up, password and OTP login, password reset, roles, profiles, active sessions |
 | Admin | admins | Staff login with password and two-factor, review queue |
-| Location | states, cities, localities | Master list of places, locality suggestions |
+| Location | countries, states, cities, localities | Master list of places, locality suggestions, country list for where customers live |
 | Listings | properties | Create, edit, status lifecycle, expiry |
 | Media | property_photos | Presigned uploads, resizing, ordering, cover photo |
 | Search | none (reads properties) | Filters, sorting, map search, filter counts |
@@ -611,7 +655,7 @@ These are planning estimates. A load test before launch, with 500 simulated user
 - **Redis caching** for searches, filter counts, listing pages, locality lists, session checks and plan limits.
 - **Photos served by S3**, never through the app.
 - **Background workers as separate processes**, so photo processing or SMS never holds up a page.
-- **Rate limits** on OTPs, searches, leads and upload links, so a single abuser can't consume the server.
+- **Rate limits** on OTPs, password attempts, sign-ups, searches, leads and upload links, so a single abuser can't consume the server.
 - **A process manager** that restarts the app or workers within seconds if one crashes.
 
 ### Trade-offs accepted at launch
@@ -632,12 +676,12 @@ Propzen launches with ten services. Everything else waits until a clear signal a
 | Service | Purpose |
 | --- | --- |
 | One app server (4 cores, 8 GB) with Nginx | Runs the web app and background workers |
-| Managed PostgreSQL with automatic backups | Source of truth for all 14 tables |
+| Managed PostgreSQL with automatic backups | Source of truth for all 15 tables |
 | Redis (on the app server) | OTPs, rate limits, session checks, caching |
 | Queue: SQS or Kafka | Hands slow work to the workers; SQS is simpler to start |
 | S3 | Property photos |
-| SMS provider with DLT registration | OTP login and lead alerts |
-| Email provider (such as Amazon SES) | Lead copies and receipts |
+| SMS provider with DLT registration | OTPs for `+91` numbers and lead alerts |
+| Email provider (such as Amazon SES) | OTPs for foreign numbers, email verification, password resets, lead copies and receipts. Needs domain verification (SPF, DKIM, DMARC) and leaving the SES sandbox; start a few days before launch |
 | Maps API | Map pin when posting a property |
 | Secrets manager | Keeps passwords and API keys out of the code |
 | Log storage | Application logs kept 180 days in India (CERT-In) |
@@ -720,13 +764,23 @@ Each arrow is crossed only when that stage's signals from section 13 appear, not
 
 The launch schema already records what both need (account creation date, last login, sold date).
 
+### Decided
+
+- [x] Backend: Java 21, Spring Boot 4, built as a Spring Modulith (one package per module, private code under `internal/`).
+- [x] Sign-up asks for full name, email, mobile and password; all are required.
+- [x] Login by password (phone or email) or by one-time code. Codes go by SMS to `+91` numbers and by email to all other numbers.
+- [x] Phone numbers are stored in international format with the country code.
+- [x] NRIs are identified by `customer_profiles.residence_country_id` (any country other than India). No separate OCI category; the field is optional.
+- [x] Foreign phone numbers are not verified; only the email is proven for those users.
+
 ### Open decisions
 
+- [ ] Data access, migration tool and Redis client for the Spring Boot backend.
 - [ ] Queue: SQS or Kafka for launch?
 - [ ] Cooldown model: a monthly quota that resets, or a fixed number of live listings with slots that free up?
 - [ ] Are brokers mostly solo, or agencies with several agents? Agencies would need an organizations table.
 - [ ] Will dealers pay by subscription, per lead, or both?
 - [ ] Do individual owners need their own role, or are they dealers on the Free plan?
 - [ ] What counts as an "active" account for the one-year badge?
-- [ ] Add a `consents` table to record DPDP consent before launch?
+- [ ] Add a `consents` table to record DPDP consent before launch? The sign-up form is where consent would be captured.
 - [ ] Add RERA number and QR fields for builder project listings in states that require them?

@@ -1,6 +1,6 @@
 # identity
 
-Customer and dealer accounts: OTP login, roles, profiles, sessions (active sessions screen, log out other sessions).
+Customer and dealer accounts: sign-up, password and OTP login (SMS for +91 numbers, email otherwise), password reset, roles, profiles (including NRI residence country), sessions (active sessions screen, log out other sessions).
 
 **Owns tables:** accounts, account_roles, customer_profiles, dealer_profiles, sessions
 
