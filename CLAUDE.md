@@ -2,13 +2,18 @@
 
 Propzen is a web property marketplace (similar to 99acres) for India. Customers search for property to buy or rent, dealers/brokers list properties and receive enquiries (leads), and admins keep listings clean.
 
-**Status:** architecture and data model are designed, and the backend folder structure exists (`src/main/java/com/propzen/`), but no code has been written yet. The full design is in `docs/architecture.md` (read it before any non-trivial task).
+**Status:** architecture and data model are designed. The project foundation is in place (builds, connects to PostgreSQL and Redis, runs Flyway, enforces module boundaries); no feature code yet. The full design is in `docs/architecture.md` (read it before any non-trivial task). Setup and commands: `README.md`.
 
 **About the developer:** this is their first backend architecture. Explain decisions in plain language, say *why* as well as *what*, and propose before making large structural changes.
 
 ## Backend stack
 
-- Java 21, Spring Boot 4, built as a **Spring Modulith**: each package directly under `com.propzen` is one module.
+- Java 21, Spring Boot 4, Maven (`./mvnw`), built as a **Spring Modulith**: each package directly under `com.propzen` is one module.
+- Spring Data JPA (Hibernate) for data access, Flyway for migrations (`src/main/resources/db/migration`), Spring Data Redis, Amazon SQS (ElasticMQ locally).
+- `ModularityTests` fails the build on boundary violations. `*IT` tests need local PostgreSQL and Redis and run in `./mvnw verify`.
+- Hibernate never changes the schema (`ddl-auto: validate`); every schema change is a new Flyway migration. Never edit a merged migration.
+- JPA entities never reference another module's entities; store the other module's id instead.
+- Personal settings live in a git-ignored `.env` (see `.env.example`). Production reads every connection setting from the environment.
 - A module's top-level package is its public API (what other modules may call or listen to). Everything under its `internal/` package is private to that module.
 - Modules: `identity`, `admin`, `location`, `listings`, `media`, `search`, `leads`, `plans`, `notifications`, `queue`, plus a small `shared` package. Each module folder has a README saying what it owns.
 
@@ -18,7 +23,7 @@ Propzen is a web property marketplace (similar to 99acres) for India. Customers 
 - **One app server** running the web app, background workers and Redis. Nginx in front for HTTPS.
 - **Managed PostgreSQL** (with PostGIS and pg_trgm), kept off the app server, with automatic backups.
 - **S3** for property photos. Browser uploads directly via presigned URLs.
-- **Queue:** SQS or Kafka (not decided; SQS recommended). Keep queue access behind the `queue` module so it can be swapped.
+- **Queue:** Amazon SQS. Keep queue access behind the `queue` module so it can be swapped.
 - **No monitoring tools at launch**, but application logs must be stored for 180 days in India (CERT-In).
 - Hosting region: India (AWS Mumbai).
 - Target: 500+ concurrent users (about 400 requests/second at peak).
@@ -82,14 +87,14 @@ Identity, Admin, Location, Listings, Media, Search, Leads, Plans (plus a shared 
 
 ## Decided
 
-- Backend: Java 21 + Spring Boot 4, Spring Modulith structure
+- Backend: Java 21 + Spring Boot 4, Spring Modulith structure, Maven
+- Spring Data JPA (Hibernate), Flyway, Spring Data Redis
+- Queue: Amazon SQS (Kafka later only if many systems need the same events)
 - Sign-up fields, password + OTP login, SMS vs email codes by phone country code
 - Phone numbers in international format; NRI residence country on `customer_profiles`; no OCI category; foreign numbers stay unverified
 
 ## Open decisions — ask, don't assume
 
-- Data access (JPA/Hibernate, jOOQ, etc.), migration tool, Redis client
-- Queue: SQS or Kafka
 - Listing cooldown model: monthly quota vs fixed number of live listings
 - Solo brokers vs agencies (agencies would need an `organizations` table)
 - Dealer pricing: subscription, per lead, or both

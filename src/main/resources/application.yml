@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: propzen
+  profiles:
+    default: local
+  # Personal settings (ports, passwords) live in a git-ignored .env file; see .env.example.
+  config:
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:propzen}
+    username: ${DB_USERNAME:propzen}
+    password: ${DB_PASSWORD:}
+
+  jpa:
+    # Flyway owns the schema; Hibernate only checks that entities match it.
+    hibernate:
+      ddl-auto: validate
+    # Never run database queries while rendering the HTTP response.
+    open-in-view: false
+
+  flyway:
+    locations: classpath:db/migration
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      database: ${REDIS_DATABASE:0}
+      password: ${REDIS_PASSWORD:}
+
+  mvc:
+    # Errors are returned in the standard "problem details" JSON format (RFC 9457).
+    problemdetails:
+      enabled: true
+
+server:
+  error:
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

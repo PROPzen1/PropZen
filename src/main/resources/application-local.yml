@@ -1,0 +1,4 @@
+# Local development on a developer's own machine.
+logging:
+  level:
+    com.propzen: DEBUG

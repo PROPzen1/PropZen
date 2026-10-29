@@ -1,1 +1,13 @@
+# macOS
 .DS_Store
+
+# Build output
+target/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+
+# Personal settings and secrets (see .env.example)
+.env

@@ -1,0 +1,19 @@
+# Production. Every connection setting must come from the environment, with no
+# local fallbacks, so a missing setting stops the app at startup instead of
+# silently pointing at the wrong place.
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
+      password: ${REDIS_PASSWORD}
+
+# One JSON object per log line, so stored logs (180 days, CERT-In) can be searched.
+logging:
+  structured:
+    format:
+      console: ecs

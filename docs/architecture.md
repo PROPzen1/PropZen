@@ -535,7 +535,7 @@ With the database and workflows in place, these are the infrastructure choices P
 | Servers | One app server running the web app, background workers and Redis |
 | Database | Managed PostgreSQL with automatic backups, kept off the app server |
 | Photos | Amazon S3, uploaded directly from the browser |
-| Queue | SQS or Kafka (SQS recommended to start) |
+| Queue | Amazon SQS |
 | Monitoring | None at launch; application logs are still stored (CERT-In requires 180 days in India) |
 | Load target | 500+ concurrent customers, dealers and admins |
 | Hosting region | India (AWS Mumbai) |
@@ -566,7 +566,7 @@ flowchart TD
         APP --> RD
     end
     APP --> DB[(Managed PostgreSQL<br/>15 tables, daily backups)]
-    APP --> Q[Queue<br/>SQS or Kafka]
+    APP --> Q[Queue<br/>Amazon SQS]
     Q --> WK
     WK --> DB
     WK --> S3[(S3<br/>property photos)]
@@ -586,7 +586,7 @@ The browser talks to one server for pages and data, and talks directly to S3 for
 | Background workers | App server, as separate processes | Photo resizing, SMS and email, lead delivery, expiry jobs |
 | Redis | App server | Caches searches and listings, stores OTPs, pending sign-ups, rate-limit and failed-password counters, and active-session checks |
 | PostgreSQL | Managed service (Amazon RDS) | All 15 tables; automatic backups and point-in-time restore |
-| Queue | SQS (managed) or Kafka | Holds jobs until a worker picks them up |
+| Queue | Amazon SQS (managed) | Holds jobs until a worker picks them up |
 | S3 | AWS | Original and resized property photos |
 | SMS + email providers | External | SMS: OTPs for `+91` numbers and lead alerts (needs DLT registration). Email: OTPs for foreign numbers, email verification, password resets, lead copies |
 | Maps API | External | Map pin when posting a property |
@@ -678,7 +678,7 @@ Propzen launches with ten services. Everything else waits until a clear signal a
 | One app server (4 cores, 8 GB) with Nginx | Runs the web app and background workers |
 | Managed PostgreSQL with automatic backups | Source of truth for all 15 tables |
 | Redis (on the app server) | OTPs, rate limits, session checks, caching |
-| Queue: SQS or Kafka | Hands slow work to the workers; SQS is simpler to start |
+| Queue: Amazon SQS | Hands slow work to the workers |
 | S3 | Property photos |
 | SMS provider with DLT registration | OTPs for `+91` numbers and lead alerts |
 | Email provider (such as Amazon SES) | OTPs for foreign numbers, email verification, password resets, lead copies and receipts. Needs domain verification (SPF, DKIM, DMARC) and leaving the SES sandbox; start a few days before launch |
@@ -766,7 +766,9 @@ The launch schema already records what both need (account creation date, last lo
 
 ### Decided
 
-- [x] Backend: Java 21, Spring Boot 4, built as a Spring Modulith (one package per module, private code under `internal/`).
+- [x] Backend: Java 21, Spring Boot 4, built as a Spring Modulith (one package per module, private code under `internal/`), with Maven.
+- [x] Data access: Spring Data JPA (Hibernate). Migrations: Flyway. Redis client: Spring Data Redis.
+- [x] Queue: Amazon SQS (ElasticMQ stands in for it locally). Kafka stays an "add later" option behind the `queue` module.
 - [x] Sign-up asks for full name, email, mobile and password; all are required.
 - [x] Login by password (phone or email) or by one-time code. Codes go by SMS to `+91` numbers and by email to all other numbers.
 - [x] Phone numbers are stored in international format with the country code.
@@ -775,8 +777,6 @@ The launch schema already records what both need (account creation date, last lo
 
 ### Open decisions
 
-- [ ] Data access, migration tool and Redis client for the Spring Boot backend.
-- [ ] Queue: SQS or Kafka for launch?
 - [ ] Cooldown model: a monthly quota that resets, or a fixed number of live listings with slots that free up?
 - [ ] Are brokers mostly solo, or agencies with several agents? Agencies would need an organizations table.
 - [ ] Will dealers pay by subscription, per lead, or both?
