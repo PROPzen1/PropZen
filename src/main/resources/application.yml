@@ -34,6 +34,23 @@ spring:
     problemdetails:
       enabled: true
 
+propzen:
+  security:
+    # Signs access tokens. At least 32 random characters; set in .env locally, in the environment in production.
+    token-secret: ${IDENTITY_TOKEN_SECRET:}
+    access-token-ttl: 1h
+    refresh-token-ttl: 30d
+    # Where the UI runs; browsers block calls from any other address. Comma-separated for several.
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  admin:
+    # Signs admin access tokens; different from token-secret above. At least 32 random characters.
+    token-secret: ${ADMIN_TOKEN_SECRET:}
+    access-token-ttl: 1h
+    session-max-age: 12h
+  codes:
+    # Secret for hashing one-time codes. Long and random; set in .env locally, in the environment in production.
+    secret: ${IDENTITY_CODE_SECRET:}
+
 server:
   error:
     include-stacktrace: never

@@ -17,3 +17,18 @@ logging:
   structured:
     format:
       console: ecs
+
+propzen:
+  security:
+    # The real UI address(es); no localhost fallback in production.
+    cors-allowed-origins: ${CORS_ALLOWED_ORIGINS}
+  queue:
+    # Queues and their dead-letter queues are created in AWS beforehand, not by the app.
+    name-prefix: propzen-prod-
+  media:
+    # Real S3 in Mumbai. The bucket, its 24-hour rule on uploads/, its public-read rule for the web versions and
+    # its CORS rule (uploads from the UI's address) are set up in AWS beforehand; credentials come from the IAM role.
+    bucket: ${S3_BUCKET}
+    public-base-url: ${PHOTOS_PUBLIC_BASE_URL}
+  # propzen.notifications.sms.provider and .email.provider must name real providers;
+  # there is deliberately no fallback, so production can't silently "send" codes to a log.

@@ -24,6 +24,10 @@ public class CustomerProfile {
     @Column(name = "residence_country_id")
     private Long residenceCountryId;
 
+    // A Location module city id.
+    @Column(name = "preferred_city_id")
+    private Long preferredCityId;
+
     @Column(name = "budget_min")
     private Long budgetMin;
 
@@ -50,6 +54,28 @@ public class CustomerProfile {
 
     public void changeResidenceCountry(Long countryId) {
         this.residenceCountryId = countryId;
+    }
+
+    /** Budget in whole rupees; either end may be empty. The caller checks min ≤ max (so does the database). */
+    public void changeBudget(Long min, Long max) {
+        this.budgetMin = min;
+        this.budgetMax = max;
+    }
+
+    public void changePreferredCity(Long cityId) {
+        this.preferredCityId = cityId;
+    }
+
+    public Optional<Long> preferredCityId() {
+        return Optional.ofNullable(preferredCityId);
+    }
+
+    public Optional<Long> budgetMin() {
+        return Optional.ofNullable(budgetMin);
+    }
+
+    public Optional<Long> budgetMax() {
+        return Optional.ofNullable(budgetMax);
     }
 
     public Long accountId() {

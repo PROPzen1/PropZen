@@ -1,5 +1,7 @@
 package com.propzen.identity.internal.domain;
 
+import com.propzen.identity.AccountStatus;
+
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
@@ -76,9 +78,11 @@ public class Account {
 
     /**
      * Creates an account at the end of sign-up, after the one-time code proved {@code verified}.
+     *
+     * @param role the role the sign-up form was for: customer or dealer
      */
     public static Account signUp(String phone, String fullName, String email, String passwordHash,
-                                 VerifiedContact verified, Instant now) {
+                                 VerifiedContact verified, Role role, Instant now) {
         var account = new Account();
         account.phone = Objects.requireNonNull(phone);
         account.fullName = Objects.requireNonNull(fullName);
@@ -90,8 +94,23 @@ public class Account {
             case PHONE -> account.phoneVerifiedAt = now;
             case EMAIL -> account.emailVerifiedAt = now;
         }
-        account.grantRole(Role.CUSTOMER, now);
+        account.grantRole(role, now);
         return account;
+    }
+
+    /** Sets a new password (already hashed). The caller ends the account's sessions. */
+    public void changePassword(String newPasswordHash, Instant now) {
+        this.passwordHash = Objects.requireNonNull(newPasswordHash);
+        this.passwordChangedAt = now;
+    }
+
+    /** A new full name, already tidied. Email and phone never change. */
+    public void rename(String newFullName) {
+        this.fullName = Objects.requireNonNull(newFullName);
+    }
+
+    public void recordLogin(Instant now) {
+        this.lastLoginAt = now;
     }
 
     public void grantRole(Role role, Instant now) {
@@ -132,6 +151,14 @@ public class Account {
 
     public Optional<Instant> emailVerifiedAt() {
         return Optional.ofNullable(emailVerifiedAt);
+    }
+
+    public Instant createdAt() {
+        return createdAt;
+    }
+
+    public Optional<Instant> lastLoginAt() {
+        return Optional.ofNullable(lastLoginAt);
     }
 
     public Set<RoleGrant> roles() {

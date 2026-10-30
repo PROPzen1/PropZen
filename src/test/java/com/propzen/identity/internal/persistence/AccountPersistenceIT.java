@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.propzen.identity.internal.domain.Account;
-import com.propzen.identity.internal.domain.AccountStatus;
+import com.propzen.identity.AccountStatus;
 import com.propzen.identity.internal.domain.CustomerProfile;
 import com.propzen.identity.internal.domain.Role;
 import com.propzen.identity.internal.domain.VerifiedContact;
@@ -93,7 +93,7 @@ class AccountPersistenceIT {
     }
 
     private static Account newAccount(String phone, String email, VerifiedContact verified) {
-        return Account.signUp(phone, "Asha Rao", email, "not-a-real-hash", verified, NOW);
+        return Account.signUp(phone, "Asha Rao", email, "not-a-real-hash", verified, Role.CUSTOMER, NOW);
     }
 
     private Country country(String isoCode) {

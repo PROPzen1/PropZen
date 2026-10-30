@@ -2,3 +2,24 @@
 logging:
   level:
     com.propzen: DEBUG
+
+propzen:
+  queue:
+    # ElasticMQ, the local stand-in for Amazon SQS (see README).
+    endpoint: ${SQS_ENDPOINT:http://localhost:9324}
+    name-prefix: propzen-local-
+    create-queues: true
+  media:
+    # MinIO, the local stand-in that mimics Amazon S3 (see README, "Start MinIO").
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    access-key: ${S3_ACCESS_KEY:propzen-local}
+    secret-key: ${S3_SECRET_KEY:propzen-local-secret}
+    bucket: propzen-local-photos
+    public-base-url: ${S3_ENDPOINT:http://localhost:9000}/propzen-local-photos
+    setup-bucket: true
+  notifications:
+    # Write SMS and emails to the log instead of sending them.
+    sms:
+      provider: log
+    email:
+      provider: log

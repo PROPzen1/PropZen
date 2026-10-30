@@ -12,4 +12,7 @@ public interface Countries {
     List<Country> all();
 
     Optional<Country> findById(long id);
+
+    /** By ISO code such as {@code IN} or {@code AE}, in any case. */
+    Optional<Country> findByIsoCode(String isoCode);
 }
