@@ -26,6 +26,7 @@ src/main/java/com/propzen/
 src/main/resources/
 ├── application*.yml
 └── db/migration/   Flyway migrations (V1__..., V2__...)
+demo-data/          TEMPORARY demo photos and their generator (see demo-data/README.md)
 ```
 
 ## Running locally
@@ -105,7 +106,15 @@ Make sure Java 21 is used, for example with `export JAVA_HOME=/opt/homebrew/opt/
 
 Check it's up at <http://localhost:8080/actuator/health>.
 
+### 5a. Demo data (temporary)
+
+On its first start, the local app loads **demo data** from `V15__demo_data.sql`: an admin, 4 customers (one NRI), 2 dealers (one approved, one waiting for review), 6 listings with photos, and 3 enquiries. The photos are copied from `demo-data/photos/` into MinIO at startup. Tests and production get none of it.
+
+Logins, listings and how to remove it later: [`demo-data/README.md`](demo-data/README.md). Passwords are `Demo pass 2026` (customers and dealers) and `Admin demo pass 2026` (`admin@demo.propzen.in`).
+
 ### 6. Create your admin (once)
+
+With the demo data loaded you already have an admin (`admin@demo.propzen.in`), so you can skip this step.
 
 There is no admin sign-up. Create the first admin with a one-off command (it starts no web server, and refuses if any admin already exists):
 

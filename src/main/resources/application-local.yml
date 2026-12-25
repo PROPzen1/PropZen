@@ -3,6 +3,12 @@ logging:
   level:
     com.propzen: DEBUG
 
+spring:
+  flyway:
+    placeholders:
+      # TEMPORARY: load the demo accounts, listings and enquiries from V15__demo_data.sql (see demo-data/README.md).
+      demo_data: true
+
 propzen:
   queue:
     # ElasticMQ, the local stand-in for Amazon SQS (see README).
@@ -17,6 +23,8 @@ propzen:
     bucket: propzen-local-photos
     public-base-url: ${S3_ENDPOINT:http://localhost:9000}/propzen-local-photos
     setup-bucket: true
+    # TEMPORARY: the demo listings' photos, copied into the bucket at startup (see demo-data/README.md).
+    demo-photos-dir: demo-data/photos
   notifications:
     # Write SMS and emails to the log instead of sending them.
     sms:

@@ -4,6 +4,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.BucketLifecycleConfiguration;
@@ -24,6 +25,7 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
  * In AWS ({@code setup-bucket: false}) this is part of the deployment setup instead.
  */
 @Component
+@Order(0)
 class LocalBucketSetup implements ApplicationRunner {
 
     static final String UPLOADS_PREFIX = "uploads/";

@@ -3,6 +3,7 @@ package com.propzen.media.internal.storage;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 import java.net.URI;
+import java.nio.file.Path;
 import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -28,6 +29,8 @@ import org.springframework.validation.annotation.Validated;
  * @param maxPhotos       most photos on a listing
  * @param linksPerWindow  upload links one dealer may request per {@code linksWindow}
  * @param linksWindow     see {@code linksPerWindow}
+ * @param demoPhotosDir   TEMPORARY: folder of demo listing photos copied into the bucket at startup (local only;
+ *                        empty elsewhere). See demo-data/README.md
  */
 @Validated
 @ConfigurationProperties("propzen.media")
@@ -46,5 +49,6 @@ public record MediaProperties(
         @DefaultValue("4") @Positive int minPhotos,
         @DefaultValue("15") @Positive int maxPhotos,
         @DefaultValue("60") @Positive int linksPerWindow,
-        @DefaultValue("10m") Duration linksWindow) {
+        @DefaultValue("10m") Duration linksWindow,
+        Path demoPhotosDir) {
 }

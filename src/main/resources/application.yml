@@ -21,6 +21,10 @@ spring:
 
   flyway:
     locations: classpath:db/migration
+    placeholders:
+      # TEMPORARY: V15__demo_data.sql inserts its demo accounts and listings only when this is true.
+      # Only application-local.yml turns it on; tests and production keep it off.
+      demo_data: false
 
   data:
     redis:

@@ -72,6 +72,7 @@ Key facts:
 - The dealer form adds `companyName` (optional) and `reraNumber` (required; tidied to capitals and checked only for characters and length after tidying; not unique). A dealer sign-up gives only the dealer role and no customer profile.
 - Dealers start with `dealer_profiles.status = pending_review` and an active account: they can log in but can't act as dealers until an admin approves them (`approved`; `rejected` comes with a reason and can be resubmitted). Account status (can log in) and dealer status (can act as a dealer) are separate on purpose.
 - A dealer's Free plan (`dealer_subscriptions` row, listing limit 10, never expires) starts when an admin approves them, inside the approval transaction (Plans listens for `DealerApproved`). At most one active subscription per dealer; what the limit counts is in rule 7.
+- **Temporary demo data:** `V15__demo_data.sql` inserts demo accounts, listings, photos rows and enquiries only when the Flyway placeholder `demo_data` is `true` (local profile only; `false` in tests and production). Photo files live in `demo-data/photos/` and are copied into MinIO at startup by `media`'s `DemoPhotosUpload`. To remove it, add a migration that deletes the rows; never delete or edit V15. Details: `demo-data/README.md`.
 
 ## Rules that must always hold
 

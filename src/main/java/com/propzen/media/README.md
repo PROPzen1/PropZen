@@ -6,6 +6,6 @@ Listing photos: presigned S3 upload links (into `uploads/{dealerId}/`), checking
 
 **Owns tables:** property_photos
 
-**Inside `internal/`:** web (upload links), domain, persistence, jobs (process a photo, delete removed photos' files), storage (S3 access, local bucket setup)
+**Inside `internal/`:** web (upload links), domain, persistence, jobs (process a photo, delete removed photos' files), storage (S3 access, local bucket setup, and the TEMPORARY local-only `DemoPhotosUpload` that copies `demo-data/photos/` into the bucket; see `demo-data/README.md`)
 
 Other modules may only use what this folder exposes at its top level, never anything inside `internal/`.
